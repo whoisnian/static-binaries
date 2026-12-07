@@ -106,9 +106,19 @@ compiled and executed using:
 
     gcc -o main main.c $(pkg-config --libs icu-uc icu-io) && ./main | sort | uniq
 
+diff --git a/src/backend/commands/collationcmds.c b/src/backend/commands/collationcmds.c
+index 0bc31ec..aaf843a 100644
 --- a/src/backend/commands/collationcmds.c
 +++ b/src/backend/commands/collationcmds.c
-@@ -677,6 +677,715 @@
+@@ -15,6 +15,7 @@
+ #include "postgres.h"
+ 
+ #ifdef USE_ICU
++#include <unicode/ucol.h>  /* XXX-Patched: added */
+ #include <unicode/uloc.h>
+ #endif
+ 
+@@ -678,6 +679,715 @@ get_icu_locale_comment(const char *localename)
  
  	return result;
  }
@@ -824,7 +834,7 @@ compiled and executed using:
  #endif							/* USE_ICU */
  
  
-@@ -987,17 +1696,18 @@
+@@ -988,17 +1698,18 @@ pg_import_system_collations(PG_FUNCTION_ARGS)
  		 * Start the loop at -1 to sneak in the root locale without too much
  		 * code duplication.
  		 */
@@ -845,7 +855,7 @@ compiled and executed using:
  
  			langtag = icu_language_tag(name, ERROR);
  
-@@ -1025,6 +1735,44 @@
+@@ -1026,6 +1737,44 @@ pg_import_system_collations(PG_FUNCTION_ARGS)
  					CreateComments(collid, CollationRelationId, 0,
  								   icucomment);
  			}

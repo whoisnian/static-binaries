@@ -1,6 +1,6 @@
-# Maintainer:
+maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=7zip
-pkgver=26.01
+pkgver=26.06
 _pkgver=${pkgver//./}
 pkgrel=0
 pkgdesc="File archiver with a high compression ratio"
@@ -9,7 +9,7 @@ arch="all"
 license="LGPL-2.0-only"
 makedepends="make"
 subpackages="$pkgname-doc"
-source="https://7-zip.org/a/7z$_pkgver-src.tar.xz
+source="https://github.com/ip7z/7zip/releases/download/$pkgver/7z$_pkgver-src.tar.xz
 	7-zip-flags.patch
 	7-zip-musl.patch
 	"
@@ -22,6 +22,8 @@ provider_priority=100
 patch_args="-p1 --binary"
 
 # secfixes:
+#   26.04-r0:
+#     - CVE-2026-58052
 #   26.01-r0:
 #     - CVE-2026-48092
 #     - CVE-2026-48095
@@ -69,7 +71,7 @@ package() {
 }
 
 sha512sums="
-fd5e6228020e1e3cc51f85b917e61c5583d307ff23b182a42de9faf7f1dda09c70fd228072e82074e81e43639c6ea7045ebd38fb90f437efc5ebff9c5323fcf9  7z2601-src.tar.xz
+fba4d4b8630d2501fd53a1709231623a1a5d365128eb084ca8ab9aa9f9e04dccf8d97bc47ef50e63a7cf1281e677c43c47c2ee70a706dc67d3def9cfb1761bea  7z2606-src.tar.xz
 1bacb622842e48b12e7d0557b2cae11aa2a51119308857bfd3479e11d13410b7bbde2fdee74a3645459cf2ca9a9a98c56bde82beee79ec59a46a2f406f7310f5  7-zip-flags.patch
 dd5c38548c348a850d6e82ed42ba2bdc4b9e363fa946e67158a1f042179d8155a8837c89d732f748ffd1ba948bf2b7cd456f6db50e122ebbd7ba9c8a1cd7b04b  7-zip-musl.patch
 "

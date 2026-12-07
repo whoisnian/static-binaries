@@ -1,7 +1,7 @@
 # Contributor: wener <wenermail@gmail.com>
 # Maintainer: wener <wenermail@gmail.com>
 pkgname=fio
-pkgver=3.41
+pkgver=3.43
 pkgrel=0
 pkgdesc="Flexible I/O Tester"
 url="https://github.com/axboe/fio"
@@ -37,6 +37,6 @@ package() {
 }
 
 sha512sums="
-723864bda30e4971fd3a58dab96b3937dfe19068c60da6923e636890989e32c8d5a8cadf3678180abd8ba88f2f7be520e90b0f7a3c76a5b48ae7aaace775bb2f  fio-3.41.tar.gz
-f3a3c8c15e6c6080ecd6182252346330a29209c404e5a84c410523c1ae78bfcc064ca612b2766cab0f915321c987c5959507d242abede87025c3283c40a819d4  fix-falloc-zero-range.patch
+28031701ba1af70412f11f8ded2a35b5f3205dfc4af2c20e8d18442f7bfc6498adea6b50d3c595b7a5ef1a4c636f3d750db2693f75b9b6f414bb470e4162f905  fio-3.43.tar.gz
+ed09469625eea411b9c9d0d766eafa7414d3593369991bb825aa54864a79d6d41b63e6505522ef956a1d889503cdba04fd23eb9c49a17b7fc9a8a771b1efc511  fix-falloc-zero-range.patch
 "

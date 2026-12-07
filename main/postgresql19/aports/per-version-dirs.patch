@@ -1,0 +1,150 @@
+From: Martin Pitt <mpitt@debian.org>
+From: Jakub Jirutka <jakub@jirutka.cz>
+Date: Sun, 29 Nov 2026 12:59:48 +0100
+Subject: Use version specific installation directories so that several major versions can be installed in parallel.
+
+ * Install server libraries under /usr/lib/postgresql<version>/ and
+   server headers under /usr/include/postgresql/<version>/server/.
+ * Make pg_config report final installation paths regardless of where it
+   runs, so /usr/bin/pg_config and /usr/libexec/postgresql<version>/pg_config
+   report the same paths.
+ * Check Alpine's versioned bindir and /usr/lib in the pg_config TAP test.
+ * Pass PG_TEST_INSTALL_ROOT during make check so TAP tests look for
+   server headers and postgresql.conf.sample in the temporary installation.
+   Query --includedir-server in check_pg_config for the versioned
+   server pg_config.h.
+ * Use the temporary bindir for pg_upgrade tests unless the node specifies
+   another installation.
+
+Bug-Debian: http://bugs.debian.org/462037
+
+This patch was based on https://sources.debian.org/src/postgresql-14/14.0-1/debian/patches/50-per-version-dirs.patch
+
+diff --git a/src/Makefile.global.in b/src/Makefile.global.in
+index dbd5f9d..9480fa0 100644
+--- a/src/Makefile.global.in
++++ b/src/Makefile.global.in
+@@ -129,7 +129,7 @@ libdir := @libdir@
+ pkglibdir = $(libdir)
+ ifeq "$(findstring pgsql, $(pkglibdir))" ""
+ ifeq "$(findstring postgres, $(pkglibdir))" ""
+-override pkglibdir := $(pkglibdir)/postgresql
++override pkglibdir := /usr/lib/postgresql@PG_MAJORVERSION@
+ endif
+ endif
+ 
+@@ -172,7 +172,7 @@ endif # PGXS
+ 
+ # These derived path variables aren't separately configurable.
+ 
+-includedir_server = $(pkgincludedir)/server
++includedir_server = $(pkgincludedir)/@PG_MAJORVERSION@/server
+ includedir_internal = $(pkgincludedir)/internal
+ pgxsdir = $(pkglibdir)/pgxs
+ bitcodedir = $(pkglibdir)/bitcode
+@@ -430,6 +430,7 @@ ld_library_path_var = LD_LIBRARY_PATH
+ with_temp_install = \
+ 	PATH="$(abs_top_builddir)/tmp_install$(bindir):$(CURDIR):$$PATH" \
+ 	$(call add_to_path,$(strip $(ld_library_path_var)),$(abs_top_builddir)/tmp_install$(libdir)) \
++	PG_TEST_INSTALL_ROOT='$(abs_top_builddir)/tmp_install' \
+ 	INITDB_TEMPLATE='$(abs_top_builddir)'/tmp_install/initdb-template \
+ 	$(with_temp_install_extra)
+ 
+diff --git a/src/bin/pg_config/pg_config.c b/src/bin/pg_config/pg_config.c
+index 9d924c7..428339c 100644
+--- a/src/bin/pg_config/pg_config.c
++++ b/src/bin/pg_config/pg_config.c
+@@ -26,6 +26,8 @@
+ 
+ #include "common/config_info.h"
+ 
++#include "../port/pg_config_paths.h"
++
+ static const char *progname;
+ 
+ /*
+@@ -148,11 +150,7 @@ main(int argc, char **argv)
+ 		}
+ 	}
+ 
+-	if (find_my_exec(argv[0], my_exec_path) < 0)
+-	{
+-		fprintf(stderr, _("%s: could not find own program executable\n"), progname);
+-		exit(1);
+-	}
++	snprintf(my_exec_path, sizeof(my_exec_path), "%s/%s", PGBINDIR, progname);
+ 
+ 	configdata = get_configdata(my_exec_path, &configdata_len);
+ 	/* no arguments -> print everything */
+diff --git a/src/bin/pg_config/t/001_pg_config.pl b/src/bin/pg_config/t/001_pg_config.pl
+index be8e507..dc258bb 100644
+--- a/src/bin/pg_config/t/001_pg_config.pl
++++ b/src/bin/pg_config/t/001_pg_config.pl
+@@ -11,8 +11,10 @@ program_version_ok('pg_config');
+ program_options_handling_ok('pg_config');
+-command_like([ 'pg_config', '--bindir' ], qr/bin/, 'pg_config single option')
+-  ;    # XXX might be wrong
++my $bindir = qr{/usr/libexec/postgresql[0-9]+};
++my $libdir = '/usr/lib';
++command_like([ 'pg_config', '--bindir' ],
++	qr/\A$bindir\n\z/, 'pg_config single option');
+ command_like([ 'pg_config', '--bindir', '--libdir' ],
+-	qr/bin.*\n.*lib/, 'pg_config two options');
++	qr/\A$bindir\n\Q$libdir\E\n\z/, 'pg_config two options');
+ command_like([ 'pg_config', '--libdir', '--bindir' ],
+-	qr/lib.*\n.*bin/, 'pg_config two options different order');
++	qr/\A\Q$libdir\E\n$bindir\n\z/, 'pg_config two options different order');
+ command_like(['pg_config'], qr/.*\n.*\n.*/,
+diff --git a/src/test/perl/PostgreSQL/Test/Cluster.pm b/src/test/perl/PostgreSQL/Test/Cluster.pm
+index f3a9583..173624f 100644
+--- a/src/test/perl/PostgreSQL/Test/Cluster.pm
++++ b/src/test/perl/PostgreSQL/Test/Cluster.pm
+@@ -514,4 +514,12 @@ sub config_data
+ 	return $stdout unless (wantarray || @options);
+ 	chomp($stdout);
++	# XXX-Patched: pg_upgrade needs the bindir of the temporary installation.
++	# Leave explicitly selected installations (e.g. oldinstall) alone.
++	if (@options == 1
++		&& $options[0] eq '--bindir'
++		&& !defined($self->install_path))
++	{
++		$stdout = ($ENV{PG_TEST_INSTALL_ROOT} // '') . $stdout;
++	}
+ 	# exactly one option: hand back the output (minus LF)
+ 	return $stdout if (@options == 1);
+diff --git a/src/test/perl/PostgreSQL/Test/Utils.pm b/src/test/perl/PostgreSQL/Test/Utils.pm
+index d3e6abf..3ac5ed8 100644
+--- a/src/test/perl/PostgreSQL/Test/Utils.pm
++++ b/src/test/perl/PostgreSQL/Test/Utils.pm
+@@ -807,6 +807,8 @@ sub scan_server_header
+ 	  or croak "could not execute pg_config";
+ 	chomp($stdout);
+ 	$stdout =~ s/\r$//;
++	# XXX-Patched: Alpine's pg_config reports the final path even under make check.
++	$stdout = ($ENV{PG_TEST_INSTALL_ROOT} // '') . $stdout;
+ 
+ 	open my $header_h, '<', "$stdout/$header_path" or croak "$!";
+ 
+@@ -840,12 +842,14 @@ sub check_pg_config
+ {
+ 	my ($regexp) = @_;
+ 	my ($stdout, $stderr);
+-	my $result = IPC::Run::run [ 'pg_config', '--includedir' ],
++	my $result = IPC::Run::run [ 'pg_config', '--includedir-server' ],  # XXX-Patched
+ 	  '>' => \$stdout,
+ 	  '2>' => \$stderr
+ 	  or croak "could not execute pg_config";
+ 	chomp($stdout);
+ 	$stdout =~ s/\r$//;
++	# XXX-Patched: Alpine's pg_config reports the final path even under make check.
++	$stdout = ($ENV{PG_TEST_INSTALL_ROOT} // '') . $stdout;
+ 
+ 	open my $pg_config_h, '<', "$stdout/pg_config.h" or croak "$!";
+ 	my $match = (grep { /^$regexp/ } <$pg_config_h>);
+--- a/src/test/modules/test_misc/t/003_check_guc.pl
++++ b/src/test/modules/test_misc/t/003_check_guc.pl
+@@ -41,2 +41,4 @@
+ my $share_dir = $node->config_data('--sharedir');
++# XXX-Patched: Alpine's pg_config reports the final path even under make check.
++$share_dir = ($ENV{PG_TEST_INSTALL_ROOT} // '') . $share_dir;
+ my $sample_file = "$share_dir/postgresql.conf.sample";

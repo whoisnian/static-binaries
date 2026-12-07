@@ -9,7 +9,7 @@
 
 ########## environment variables ##########
 ENABLE_DEBUG=0
-ALPINE_VERSION="3.24"
+ALPINE_VERSION="3.25"
 SCRIPT_DIR=$(dirname "$0")
 SOURCE_DIR="$SCRIPT_DIR/.."
 
@@ -42,17 +42,19 @@ reset_and_pull_as_aports main/curl
 reset_and_pull_as_aports main/htop
 reset_and_pull_as_aports main/iperf3
 reset_and_pull_as_aports main/iproute2
+reset_and_pull_as_aports main/jq
 reset_and_pull_as_aports main/lsof
 reset_and_pull_as_aports main/mariadb
 reset_and_pull_as_aports main/nano
 reset_and_pull_as_aports main/netcat-openbsd
 reset_and_pull_as_aports main/nmap
 reset_and_pull_as_aports main/pigz
-reset_and_pull_as_aports main/postgresql17
+reset_and_pull_as_aports main/postgresql19
 reset_and_pull_as_aports main/procps-ng
 reset_and_pull_as_aports main/rsync
 # reset_and_pull_extra_for main/rsync main/xxhash
 reset_and_pull_as_aports main/socat
+reset_and_pull_as_aports main/sqlite
 reset_and_pull_as_aports main/strace
 reset_and_pull_as_aports main/tcpdump
 reset_and_pull_as_aports main/wget

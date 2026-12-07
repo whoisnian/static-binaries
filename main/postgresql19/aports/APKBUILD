@@ -2,26 +2,28 @@
 # Contributor: Jakub Jirutka <jakub@jirutka.cz>
 # Maintainer: Jakub Jirutka <jakub@jirutka.cz>
 _pkgname=postgresql
-pkgver=17.11
-pkgrel=0
+pkgver=19.0
+pkgrel=1
 _majorver=${pkgver%%[_.]*}
 # Should this aport provide libpq* and libecpg*? true/false
 # Exactly one postgresql aport must be the default one!
-_default_ver=false
+_default_ver=true
 pkgname=$_pkgname$_majorver
 pkgdesc="A sophisticated object-relational DBMS, version $_majorver"
 url="https://www.postgresql.org/"
 arch="all"
 license="PostgreSQL"
-_llvmver=20
+_llvmver=23
 depends="$pkgname-client postgresql-common tzdata"
 depends_dev="
 	libpq-dev
 	libecpg-dev
+	liburing-dev
 	clang$_llvmver
 	icu-dev
 	llvm$_llvmver
 	lz4-dev
+	numactl-dev
 	openssl-dev
 	zstd-dev
 	"
@@ -34,7 +36,7 @@ makedepends="$depends_dev
 	bison
 	docbook-xsl-nons
 	flex
-	libxml2-dev~2.13
+	libxml2-dev
 	linux-headers
 	llvm$_llvmver-dev
 	openldap-dev
@@ -45,6 +47,7 @@ makedepends="$depends_dev
 	util-linux-dev
 	zlib-dev
 	"
+$_default_ver && makedepends="$makedepends curl-dev"
 pkgusers="postgres"
 pkggroups="postgres"
 install="$pkgname.post-install $pkgname.pre-deinstall"
@@ -54,6 +57,7 @@ replaces="postgresql"  # for backward compatibility
 $_default_ver && subpackages="
 	libpq
 	libpq-dev:libpq_dev
+	libpq-oauth:libpq_oauth
 	libecpg
 	libecpg-dev:libecpg_dev
 	"
@@ -73,11 +77,9 @@ subpackages="
 	$pkgname-openrc
 	"
 source="https://ftp.postgresql.org/pub/source/v$pkgver/postgresql-$pkgver.tar.bz2
-	initdb.patch
 	perl-rpath.patch
 	per-version-dirs.patch
 	unix_socket_directories.patch
-	disable-html-docs.patch
 	remove-libecpg_compat.patch
 	czech-snowball-stemmer.patch
 	make-split-headers.patch
@@ -85,89 +87,13 @@ source="https://ftp.postgresql.org/pub/source/v$pkgver/postgresql-$pkgver.tar.bz
 	pg_config-add-major-version.patch
 	dont-use-locale-a-on-musl.patch
 	icu-collations-hack.patch
-	fix-test-check_guc.patch
-	fix-test-libpq18-compat.patch
+	conditionally-skip-io_uring-tests.patch
+	libpq.pc-no-libcurl.patch
 	libpgport-pkglibdir.patch.txt
 	external-libpq.patch.txt
-
-	pltcl_create_tables.sql
 	"
 builddir="$srcdir/$_pkgname-$pkgver"
 options="net"
-
-case "$CARCH" in
-	# XXX: Tests are broken.
-	riscv64|loongarch64) options="$options !check"
-esac
-
-# secfixes:
-#   17.11-r0:
-#     - CVE-2026-6464
-#     - CVE-2026-6469
-#     - CVE-2026-6470
-#     - CVE-2026-6471
-#     - CVE-2026-14662
-#     - CVE-2026-14663
-#     - CVE-2026-14664
-#     - CVE-2026-14666
-#     - CVE-2026-14668
-#     - CVE-2026-14669
-#     - CVE-2026-14670
-#     - CVE-2026-14671
-#     - CVE-2026-14672
-#     - CVE-2026-14673
-#     - CVE-2026-14676
-#     - CVE-2026-14677
-#     - CVE-2026-14678
-#     - CVE-2026-14679
-#     - CVE-2026-14680
-#     - CVE-2026-14681
-#     - CVE-2026-15741
-#     - CVE-2026-15742
-#     - CVE-2026-16238
-#     - CVE-2026-16239
-#     - CVE-2026-16241
-#     - CVE-2026-18024
-#     - CVE-2026-18408
-#     - CVE-2026-19385
-#   17.10-r0:
-#     - CVE-2026-6472
-#     - CVE-2026-6473
-#     - CVE-2026-6474
-#     - CVE-2026-6475
-#     - CVE-2026-6476
-#     - CVE-2026-6477
-#     - CVE-2026-6478
-#     - CVE-2026-6479
-#     - CVE-2026-6637
-#     - CVE-2026-6638
-#   17.9-r0:
-#     - CVE-2026-2006
-#     - CVE-2026-2007
-#   17.8-r0:
-#     - CVE-2026-2003
-#     - CVE-2026-2004
-#     - CVE-2026-2005
-#     - CVE-2026-2006
-#     - CVE-2026-2007
-#   17.7-r0:
-#     - CVE-2025-12817
-#     - CVE-2025-12818
-#   17.6-r0:
-#     - CVE-2025-8713
-#     - CVE-2025-8714
-#     - CVE-2025-8715
-#   17.5-r0:
-#     - CVE-2025-4207
-#   17.4-r0:
-#     - CVE-2025-1094
-#   17.1-r0:
-#     - CVE-2024-10976
-#     - CVE-2024-10977
-#     - CVE-2024-10978
-#     - CVE-2024-10979
-#   0:
-#     - CVE-2026-14681
 
 _bindir=usr/libexec/$pkgname
 _datadir=usr/share/$pkgname
@@ -190,6 +116,7 @@ _client_cmds="
 	dropuser
 	pg_amcheck
 	pg_basebackup
+	pg_combinebackup
 	pg_dump
 	pg_dumpall
 	pg_isready
@@ -232,7 +159,7 @@ build() {
 	export CLANG=clang-$_llvmver
 
 	_configure --with-ldap
-	make world
+	make world-bin man
 
 	if $_default_ver; then
 		cd "$builddir-ifaces"
@@ -245,12 +172,8 @@ build() {
 }
 
 _configure() {
-	local _extra_opts
-	# When disable-spinlocks is no longer required - check postgresql-bdr package.
-	case "$CARCH" in
-		riscv64) _extra_opts='--disable-spinlocks';;
-	esac
-	want_check && _extra_opts="$_extra_opts --enable-tap-tests"
+	want_check && set -- "$@" --enable-tap-tests
+	$_default_ver && set -- "$@" --with-libcurl
 
 	./configure \
 		--build=$CBUILD \
@@ -267,36 +190,47 @@ _configure() {
 		--disable-rpath \
 		--with-system-tzdata=/usr/share/zoneinfo \
 		--with-libxml \
-		--with-openssl \
+		--with-ssl=openssl \
 		--with-uuid=e2fs \
 		--with-llvm \
 		--with-perl \
 		--with-python \
 		--with-tcl \
+		--with-liburing \
+		--with-libnuma \
 		--with-lz4 \
 		--with-zstd \
-		$_extra_opts \
 		"$@"
 }
 
 check() {
-	case "$CARCH" in
-	# XXX: Tests fail on 32-bit, but they shouldn't.
-	arm* | x86)
-		warning "Skipping server tests on 32-bit";;
-	*)
-		_run_tests src/test
-		_run_tests src/pl
-		_run_tests contrib
-	esac
+	# Stage the test binaries and extensions, and initialize a cluster template.
+	if ! make -j1 temp-install; then
+		_print_test_logs tmp_install
+		return 1
+	fi
+
+	# NO_TEMP_INSTALL: Reuse the temporary installation instead of
+	# recreating it for each suite.
+	_run_tests src/test NO_TEMP_INSTALL=1
+	_run_tests src/bin NO_TEMP_INSTALL=1
+	_run_tests src/pl NO_TEMP_INSTALL=1
+	_run_tests contrib NO_TEMP_INSTALL=1
 
 	if $_default_ver; then
+		cd "$builddir-ifaces"
 		_run_tests src/interfaces/libpq
+		_run_tests src/interfaces/ecpg NO_TEMP_INSTALL=1
+		_run_tests src/interfaces/libpq-oauth NO_TEMP_INSTALL=1
 	fi
 }
 
 package() {
-	make DESTDIR="$pkgdir" install install-docs
+	make DESTDIR="$pkgdir" install
+
+	make -C doc/src/sgml DESTDIR="$pkgdir" install-man
+	# install-man also creates the unused HTML directory.
+	rmdir "$pkgdir"/$_docdir/html
 
 	if $_default_ver; then
 		cd "$builddir-ifaces"
@@ -309,6 +243,13 @@ package() {
 	fi
 
 	cd "$pkgdir"
+
+	# Remove build directory paths and prefix maps from the installed PGXS makefile.
+	sed -Ei \
+		-e "s|^abs_top_builddir = .*|abs_top_builddir = /build/$pkgname|" \
+		-e "s|^abs_top_srcdir = .*|abs_top_srcdir = /build/$pkgname|" \
+		-e 's/\s-f(debug|file)-prefix-map=\S*//g' \
+		./$_srvlibdir/pgxs/src/Makefile.global
 
 	# Duplicate of usr/bin/ecpg.
 	rm -f ./$_bindir/ecpg
@@ -354,9 +295,18 @@ libpq_dev() {
 	amove $_includedir/postgres_ext.h
 
 	amove usr/lib/libpq.*
+	amove usr/lib/libpq-oauth.a
 	amove usr/lib/libpgcommon*.a
 	amove usr/lib/libpgport*.a
 	amove usr/lib/pkgconfig/libpq.pc
+}
+
+libpq_oauth() {
+	pkgdesc="PostgreSQL client library OAuth device authorization module"
+	depends="libpq=$pkgver-r$pkgrel"
+	replaces=""
+
+	amove usr/lib/libpq-oauth.so
 }
 
 libecpg() {
@@ -435,13 +385,11 @@ contrib() {
 
 pltcl() {
 	pkgdesc="PL/Tcl procedural language for PostgreSQL"
-	depends="$pkgname=$pkgver-r$pkgrel pgtcl"
+	depends="$pkgname=$pkgver-r$pkgrel"
 	_subpkg_common
 
 	amove $_srvlibdir/pltcl.so
 	amove $_datadir/extension/pltcl*
-
-	install -m 644 "$srcdir"/pltcl_create_tables.sql -t "$subpkgdir"/$_datadir/
 }
 
 plperl() {
@@ -544,13 +492,29 @@ _run_tests() {
 	msg "Running test suite at $path..."
 	# Note: some tests fail when running in parallel.
 	make -k -j 1 -C "$path" "$@" check MAX_CONNECTIONS=5 || {
-		printf "\n%s\n\n" "Trying to find all regression.diffs files in build directory..." >&2
-		find "$path" -name regression.diffs | while read -r file; do
-			echo "=== test failure: $file ===" >&2
-			cat "$file" >&2
-		done
+		_print_test_logs "$path"
 		return 1
 	}
+}
+
+_print_test_logs() {
+	local path="$1" file
+
+	find "$path" -type f -name regression.diffs | while IFS= read -r file; do
+		printf '\n=== %s ===\n' "$file"
+		cat "$file"
+	done >&2
+
+	if [ "$path" != tmp_install ] && [ -d tmp_install/log ]; then
+		set -- "$path" tmp_install/log
+	fi
+	find "$@" -type f \( -name '*.log' -o -name 'regress_log_*' \) \
+		-exec stat -c '%Y %n' {} + |
+		sort -rn | head -n 8 | cut -d ' ' -f 2- |
+		while IFS= read -r file; do
+			printf '\n=== %s (last 80 lines) ===\n' "$file"
+			tail -n 80 "$file"
+		done >&2
 }
 
 # $1: whitespace-separated items of set A
@@ -561,22 +525,19 @@ _setdiff() {
 }
 
 sha512sums="
-caf6acf22d21856d95899cf6f2b7bd2ad8018e6d32d59fe28b3010edb1faf259124fee4a163f8d0a9e5307e12b98287266e040ff6cfc0b1f60e65b96e10458b2  postgresql-17.11.tar.bz2
-31fff28ca37f05c29be061fa95ce7870597092c71590031bf79fcc5701a35e73521924168eca2847ed770356b2d954e445e6dd780e89772dea141931ae430579  initdb.patch
-42e7ff5e4114390ec7f0f69b037ebcbc9a7739b239d992bc6f4d13561e188f9027e896892230a5d7cbf1ec0a1ad68deacdd414dcfc7d919bfc368442a220d352  perl-rpath.patch
-7501022ac2befce1adcf72a4ca06f10af3aad6ad19692fa53e6fa7cc24457ce0852ef1805ddfcd82db6402f6d1e684570b3151028397f0a55a696164aa73975d  per-version-dirs.patch
-9ad57531cc8b848d53a21d5ba9838b4f76272ce80a40b7802993d4999667b87decdd31527dc8b22464f6b21b66fb1f54efcbbb0e2f6d6d961cbc622d78150a27  unix_socket_directories.patch
-e1503664ede8ec677edb11b03eac86d392c5aea64e95d2b98c952c0f1773d07e14e01d8ba072cf8dcbc0d54deb3dab5d6d93a0048f0e97e7c9844346a8faf8da  disable-html-docs.patch
-47d7675c6092bb88ceab36c842d94823c0b212e9abfef338f8e8d99d01ded642447db5f2556860fb7df7131634168158bda6ed20fcddc9a41d2924a2570bf93d  remove-libecpg_compat.patch
-3494de24c343f40228ad73b501a76025dc536083399a65adf010ee61813d7af3b2151e8850c018c2062f4c2d2e9a9e5eb64087da73d8bd3541fbcf88bc2a8bea  czech-snowball-stemmer.patch
-2b19d6fe44ff5df0047178de47a77e977727321c66459f7f023c536a2d830649453863e2072ee4af76ee7f46145218eb3b323a9aaa5ce077c9992955bb18c982  make-split-headers.patch
-1098f3bcbf8c72b501dc9a2837a3b1ef4ceeebc7e89efec08404c835ec90505a2d4f03d196c47c64b8293d7c8ae552f151e311109ba2b7265e84bf880a500c62  jit-datalayout-mismatch-on-s390x-and-x86.patch
-04751b23c7085b40829c6d2d63bb428e04b11d79aa58804045f2ed52d096e75304b1c7d0f8f37e3398156f18f69e6f6f2879ece46209c091b4348bc39d181511  pg_config-add-major-version.patch
-5b271bfb9c109d7c9c6ddb126528d4028f9f0193e0b9b8bc1a5afb3c47dada8fbee7265f73cb168ac8d518867b8dc830ad5392eb5f405a8e5db9d7d2e58fd3ef  dont-use-locale-a-on-musl.patch
-59928acfd23f917134f1ccca241d0fed2f81cea402e21bb3c9821f25ff895ac2ad60f391c0fc7b302daf0361e646d13b4e2b7aac09c54f2a5d35651bfbfddf01  icu-collations-hack.patch
-66c93d499c2629589936dc4097413b2b103f7ac10ad716636d8e78fb2104a0f458b48b4a6bd0d45e53a8a65c4a62ca119ee34a9f1ab9bcda988db6d5f5514691  fix-test-check_guc.patch
-22fee07cae9416739596ef5a498e514d736dbdbc783db652fbeec33261c6cabfe49786811cea443b7dec8a629ff8398032398e19cecad87b0d91dd467dba5b45  fix-test-libpq18-compat.patch
-1ef4cc68e6781e0680472bfe71f07385982cc5f3932f63928d4025b8b3a74f630c775fdbc02f903f1da3c2187756393a572387f8ac7fbd643d6b06bd9fc9b93b  libpgport-pkglibdir.patch.txt
-06f32f8a05228f27bc8c5ed4aac7ac6eab0c64915932ed0c37f76335fbe635396a43226a006ce83ba93ef3b8ca2dff424725dddd490ed9c5f686c1ea2607781e  external-libpq.patch.txt
-5c9bfd9e295dcf678298bf0aa974347a7c311d6e7c2aa76a6920fcb751d01fd1ab77abbec11f3c672f927ad9deaa88e04e370c0b5cd1b60087554c474b748731  pltcl_create_tables.sql
+6327dfd7940a6ba3c9954358fbd1547ca3162b45b3040a5b0b6f4aa0e9e3212f3e7700f5aa31eeadee57e51ed57f2ebb68ae06b71331c0dd3d784130055fc94b  postgresql-19.0.tar.bz2
+379f9489b9b1a08328162cfcef113b8ec0161b589556901beca8c9f64d35791e0c17b8bb048665955f8bc635ddb98bc8e200d8d5d9b1b44f0250bbc6b960605c  perl-rpath.patch
+c0767a41933d32fec1a1a66f7e8048eea7c6cda8ba5ef1b4f7d0bde5cd0b09fa4d47f8d1b28ec72e6b8ec6590c63be9b6a62fda1af5c9a27fe8c6cd09f579163  per-version-dirs.patch
+c2c3add106ed8798f7b7405955c08aa3891ad0660212957e4a064ed40a5c7c9881471c0e60f2b537fbf11e14b447646f8e16709e7a062f529840ede583e8296c  unix_socket_directories.patch
+c511038f34a2a91ab4f220394c4a32db4618aa09448a2d55ebbb8938dce1c3722d116164f530286a31a14d92a1abf2e2d29bf4ec982502e6e116c285756013ca  remove-libecpg_compat.patch
+4a4960d762bc45bfbf548dee147f92341e693da842771c1064b25e2595841c95afabc0dc8bddf5d04e27d138c7fd01cc67728292bdd34a4d2ff0ccb7c421d9b1  czech-snowball-stemmer.patch
+7fbcce5ce70388a734cde917d07dbfa188d276b54db95bb1b32ccb3921367e94d85b1734d4910931156c03b3c249f8546f3555cf6ce6fd15fbf05df0e403d66d  make-split-headers.patch
+a8f00dcd50a9e3f6d995dd8f97c7b835db62cce5448b9b48c59f785f28576af3a9f831a1a192b9bd6c6d4f4545d9015cf4d5e3f4c0479d616b4ebe9d3f203464  jit-datalayout-mismatch-on-s390x-and-x86.patch
+f0df1ecdb1bdb5700c1e7684ccf84556f0c7df533e66b80cf04128bb24741a21433c36273c62504d5c5661f3b864a4e6d3a3c26fe86b6fefd9b014facd27ed1f  pg_config-add-major-version.patch
+bf9998fbc60aa7501952f16bcbf6e78deadf50de1a2cc9056bbf7dc9079a5d36fba913624bd0849875631f0212725dfc49f018d3eff78eabe6fe384bc299242c  dont-use-locale-a-on-musl.patch
+b3912f057870bd1084d2e885c0dab755eb304ef73cb2e7e9da7a75a3190c2e3234688f07fe7502dc8a7d64999101f6162cbbfcc594b7bc833373154fb718aa56  icu-collations-hack.patch
+fc2a4a0f22cac82bd599baa80a1f4652452691ec4454b8dc9c3ad1d2bd78ce9c1c6cf470237dfc032d9f2f19bf09fa29be7c4668a885b9eef78fe2080b540775  conditionally-skip-io_uring-tests.patch
+0803f491685284746fda9adfd770e56719cb9e2fcc055f3bd0418ccbdda8ba56ca49aec52bd7fb3c1b4ac8f6a8954859bcfb7b906857f37e365f82c2b0eee4e8  libpq.pc-no-libcurl.patch
+e852da9e9e30ab620f923fc5a001f7043ce2c91ae846604997fa994471bb943ceebb0d0b7e65a8188278818c943724877242935a2fd0a462d635314db9211e8d  libpgport-pkglibdir.patch.txt
+0ff93ac7356f4504ce6a628ac22ca1667a48812c7f013f97af50c802753c18b1544ecfb484fb9f85b2d34573c3ce606b38f68d33686976dd62237f092367809c  external-libpq.patch.txt
 "
