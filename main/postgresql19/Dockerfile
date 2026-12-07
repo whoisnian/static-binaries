@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
-ARG PACKAGE_PATH=main/postgresql17
-ARG PACKAGE_NAME=postgresql17
-ARG PACKAGE_VERSION=17.11
+ARG ALPINE_VERSION=3.25
+ARG PACKAGE_PATH=main/postgresql19
+ARG PACKAGE_NAME=postgresql19
+ARG PACKAGE_VERSION=19.0
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -21,12 +21,12 @@ WORKDIR /src
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   ln -s /var/cache/apk /etc/apk/cache && apk upgrade && apk add alpine-sdk
 
-# postgresql17-client depends (8)
+# postgresql19-client depends (8)
 #   postgresql-common
 #   so:libc.musl-x86_64.so.1
 #   so:libcrypto.so.3 => libcrypto.a provided by openssl-libs-static
 #   so:liblz4.so.1 => liblz4.a provided by lz4-static
-#   so:libpq.so.5 => libpq.a provided by libpq-dev
+#   so:libpq.so.5 => libpq.a built from source
 #   so:libreadline.so.8 => libreadline.a provided by readline-static
 #   so:libz.so.1 => libz.a provided by zlib-static
 #   so:libzstd.so.1 => libzstd.a provided by zstd-static
@@ -35,26 +35,19 @@ RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
 #   --with-libxml => libxml2.a provided by libxml2-static; liblzma.a provided by xz-static
 #   --with-uuid=e2fs => libuuid.a provided by util-linux-static
 ARG EXTRA_DEPS="libxml2-static lz4-static ncurses-static openssl-libs-static readline-static util-linux-static xz-static zlib-static zstd-static"
-ARG EDGE_DEPS="ncurses-static=6.6_p20260822-r0"
-ARG EDGE_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/edge/main
 
 # STEP-1: install dependencies
 COPY aports "${PACKAGE_PATH}"
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   cd "${PACKAGE_PATH}" && grep -q "pkgver=${PACKAGE_VERSION}" APKBUILD && echo 'pkgver matched' && \
-  abuild -F deps && apk add ${EXTRA_DEPS} && \
-  apk add --repository "${EDGE_REPOSITORY}" ${EDGE_DEPS}
+  abuild -F deps && apk add ${EXTRA_DEPS}
 
 # STEP-2: build executable
 # LDFLAGS_EX
 #   -lpq -lpgcommon_shlib -lpgport_shlib: from https://www.postgresql.org/message-id/CAAwAxZf456NwLKD4ZBpyDmPc5GFmGP%3Db5Vw7pTMY0v9R-%3D%2BDTA%40mail.gmail.com
 #   -lreadline -lncursesw: from pkg-config --libs --static readline
-# ./configure from https://www.postgresql.org/docs/17/install-make.html#CONFIGURE-OPTIONS-FEATURES
-#   --with-llvm: Build with support for LLVM based JIT compilation
-#   --with-perl: Build the PL/Perl server-side language
-#   --with-python: Build the PL/Python server-side language
-#   --with-tcl: Build the PL/Tcl server-side language
-#   --with-ldap: Build with LDAP support for authentication and connection parameter lookup
+# ./configure from https://www.postgresql.org/docs/19/install-make.html#CONFIGURE-OPTIONS-FEATURES
+#   disable server side features and optional integrations, keep only psql/pg_dump
 RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
   set -ex
   cd "${PACKAGE_PATH}"
@@ -66,8 +59,13 @@ RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
   sed -i APKBUILD -e 's|--with-python|--without-python|'
   sed -i APKBUILD -e 's|--with-tcl|--without-tcl|'
   sed -i APKBUILD -e 's|--with-ldap|--without-ldap|'
-  sed -i APKBUILD -e 's|make world$|make -C src/interfaces/libpq\n\tmake -C src/bin/psql\n\tmake -C src/bin/pg_dump|'
-  sed -i APKBUILD -e 's|make \(.*\) install install-docs$|make \1 -C src/bin/psql install\n\tmake \1 -C src/bin/pg_dump install|'
+  sed -i APKBUILD -e 's|--with-liburing|--without-liburing|'
+  sed -i APKBUILD -e 's|--with-libnuma|--without-libnuma|'
+  sed -i APKBUILD -e 's|make world-bin man$|make -C src/interfaces/libpq\n\tmake -C src/bin/psql\n\tmake -C src/bin/pg_dump|'
+  sed -i APKBUILD -e 's|make DESTDIR="\$pkgdir" install$|make DESTDIR="\$pkgdir" -C src/bin/psql install\n\tmake DESTDIR="\$pkgdir" -C src/bin/pg_dump install|'
+  sed -i APKBUILD -e '/make -C doc\/src\/sgml DESTDIR/d'
+  sed -i APKBUILD -e '/rmdir .*_docdir/d'
+  sed -i APKBUILD -e '/^\t# Remove build directory paths/,/Makefile.global$/d'
   sed -i APKBUILD -e '/server_cmds/d'
   abuild -F fetch verify unpack prepare mkusers build package
 EOT
@@ -89,6 +87,9 @@ COPY --from=build /usr/local/bin/psql /usr/local/bin/pg_dump /
 ENTRYPOINT ["/psql"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade postgresql17 to postgresql19 19.0
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade postgresql17 to 17.11
 #   * Upgrade alpine image to 3.24

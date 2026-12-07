@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/procps-ng
 ARG PACKAGE_NAME=procps-ng
-ARG PACKAGE_VERSION=4.0.6
+ARG PACKAGE_VERSION=4.0.7
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -28,15 +28,12 @@ RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
 #   so:libproc2.so.0
 #   so:libutmps.so.0.1 => libutmps.a provided by utmps-static
 ARG EXTRA_DEPS="gettext-static ncurses-static utmps-static"
-ARG EDGE_DEPS="ncurses-static=6.6_p20260822-r0"
-ARG EDGE_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/edge/main
 
 # STEP-1: install dependencies
 COPY aports "${PACKAGE_PATH}"
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   cd "${PACKAGE_PATH}" && grep -q "pkgver=${PACKAGE_VERSION}" APKBUILD && echo 'pkgver matched' && \
-  abuild -F deps && apk add ${EXTRA_DEPS} && \
-  apk add --repository "${EDGE_REPOSITORY}" ${EDGE_DEPS}
+  abuild -F deps && apk add ${EXTRA_DEPS}
 
 # STEP-2: build executable
 RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
@@ -61,6 +58,9 @@ COPY --from=build /usr/local/bin/ps /
 ENTRYPOINT ["/ps"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade procps-ng to 4.0.7
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade procps-ng to 4.0.6
 #   * Upgrade alpine image to 3.24

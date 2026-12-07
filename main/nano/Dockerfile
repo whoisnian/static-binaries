@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/nano
 ARG PACKAGE_NAME=nano
-ARG PACKAGE_VERSION=9.2
+ARG PACKAGE_VERSION=9.3
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -25,15 +25,12 @@ RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
 #   so:libc.musl-x86_64.so.1
 #   so:libncursesw.so.6 => libncursesw.a provided by ncurses-static
 ARG EXTRA_DEPS="ncurses-static"
-ARG EDGE_DEPS="ncurses-static=6.6_p20260822-r0"
-ARG EDGE_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/edge/main
 
 # STEP-1: install dependencies
 COPY aports "${PACKAGE_PATH}"
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   cd "${PACKAGE_PATH}" && grep -q "pkgver=${PACKAGE_VERSION}" APKBUILD && echo 'pkgver matched' && \
-  abuild -F deps && apk add ${EXTRA_DEPS} && \
-  apk add --repository "${EDGE_REPOSITORY}" ${EDGE_DEPS}
+  abuild -F deps && apk add ${EXTRA_DEPS}
 
 # STEP-2: build executable
 RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
@@ -57,6 +54,9 @@ COPY --from=build /usr/local/bin/nano /
 ENTRYPOINT ["/nano"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade nano to 9.3
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade nano to 9.2
 #   * Upgrade alpine image to 3.24

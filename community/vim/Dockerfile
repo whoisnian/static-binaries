@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/vim
 ARG PACKAGE_NAME=vim
-ARG PACKAGE_VERSION=9.2.1014
+ARG PACKAGE_VERSION=9.2.1352
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -27,15 +27,12 @@ RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
 #   so:libc.musl-x86_64.so.1
 #   so:libncursesw.so.6 => libncursesw.a provided by ncurses-static
 ARG EXTRA_DEPS="ncurses-static"
-ARG EDGE_DEPS="ncurses-static=6.6_p20260822-r0"
-ARG EDGE_REPOSITORY=https://dl-cdn.alpinelinux.org/alpine/edge/main
 
 # STEP-1: install dependencies
 COPY aports "${PACKAGE_PATH}"
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   cd "${PACKAGE_PATH}" && grep -q "pkgver=${PACKAGE_VERSION}" APKBUILD && echo 'pkgver matched' && \
-  BUILD_GVIM=false abuild -F deps && apk add ${EXTRA_DEPS} && \
-  apk add --repository "${EDGE_REPOSITORY}" ${EDGE_DEPS}
+  BUILD_GVIM=false abuild -F deps && apk add ${EXTRA_DEPS}
 
 # STEP-2: build executable
 RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
@@ -63,6 +60,9 @@ COPY --from=build /usr/local/bin/vim /usr/local/bin/xxd /
 ENTRYPOINT ["/vim"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade vim to 9.2.1352
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade vim to 9.2.1014
 #   * Upgrade alpine image to 3.24

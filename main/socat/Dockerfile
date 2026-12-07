@@ -1,7 +1,7 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/socat
 ARG PACKAGE_NAME=socat
 ARG PACKAGE_VERSION=1.8.1.3
@@ -56,6 +56,8 @@ COPY --from=build /usr/local/bin/socat /
 ENTRYPOINT ["/socat"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade socat to 1.8.1.3
 #   * Upgrade alpine image to 3.24

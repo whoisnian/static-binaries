@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/rsync
 ARG PACKAGE_NAME=rsync
-ARG PACKAGE_VERSION=3.5.0
+ARG PACKAGE_VERSION=3.5.2
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -21,15 +21,17 @@ WORKDIR /src
 RUN --mount=type=cache,target=/var/cache/apk,id=apk-$TARGETARCH,sharing=locked \
   ln -s /var/cache/apk /etc/apk/cache && apk upgrade && apk add alpine-sdk
 
-# rsync depends (7)
+# rsync depends (8)
 #   so:libacl.so.1 => libacl.a provided by acl-static
 #   so:libc.musl-x86_64.so.1
+#   so:libidn2.so.0 => libidn2.a provided by libidn2-static
 #   so:liblz4.so.1 => liblz4.a provided by lz4-static
 #   so:libpopt.so.0 => libpopt.a provided by popt-static
 #   so:libxxhash.so.0 => libxxhash.a provided by xxhash-static
 #   so:libz.so.1 => libz.a provided by zlib-static
 #   so:libzstd.so.1 => libzstd.a provided by zstd-static
-ARG EXTRA_DEPS="acl-static lz4-static popt-static xxhash-static zlib-static zstd-static"
+# libidn2 depends on libunistring.a provided by libunistring-static
+ARG EXTRA_DEPS="acl-static libidn2-static libunistring-static lz4-static popt-static xxhash-static zlib-static zstd-static"
 
 # STEP-1: install dependencies
 COPY aports "${PACKAGE_PATH}"
@@ -42,6 +44,7 @@ RUN --mount=type=cache,target=/var/cache/distfiles <<EOT
   set -ex
   cd "${PACKAGE_PATH}"
   export CFLAGS=-static
+  export LIBS=-lunistring
   sed -i APKBUILD -e 's|https://download.samba.org/pub/rsync|https://download.samba.org/pub/rsync/src|'
   abuild -F fetch verify unpack prepare mkusers build package
 EOT
@@ -60,6 +63,9 @@ COPY --from=build /usr/local/bin/rsync /
 ENTRYPOINT ["/rsync"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade rsync to 3.5.2
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade rsync to 3.5.0
 #   * Upgrade alpine image to 3.24

@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/iperf3
 ARG PACKAGE_NAME=iperf3
-ARG PACKAGE_VERSION=3.20
+ARG PACKAGE_VERSION=3.22.1
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -54,6 +54,9 @@ COPY --from=build /usr/local/bin/iperf3 /
 ENTRYPOINT ["/iperf3"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade iperf3 to 3.22.1
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade iperf3 to 3.20
 #   * Upgrade alpine image to 3.24

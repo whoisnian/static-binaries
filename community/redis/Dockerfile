@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=community/redis
 ARG PACKAGE_NAME=redis
-ARG PACKAGE_VERSION=8.8.0
+ARG PACKAGE_VERSION=8.8.1
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -65,6 +65,9 @@ COPY --from=build /usr/local/bin/redis-cli /
 ENTRYPOINT ["/redis-cli"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade redis to 8.8.1
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade redis to 8.8.0
 #   * Upgrade alpine image to 3.24

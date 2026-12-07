@@ -38,7 +38,7 @@ if [ -z "$REDIS_CONN_OPTS" ]; then
   REDIS_CONN_OPTS='-u redis://testpw@127.0.0.1:6379'
   REDIS_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' redis-sidecar 2>/dev/null)
   if [ -z "$REDIS_CONTAINER_ID" ]; then
-    REDIS_CONTAINER_ID=$(sudo docker run --rm -d --name redis-sidecar -p 6379:6379 redis:8.8.2-alpine --requirepass testpw)
+    REDIS_CONTAINER_ID=$(sudo docker run --rm -d --name redis-sidecar -p 6379:6379 redis:8.8.5-alpine --requirepass testpw)
     for i in {1..10}; do
       if sudo docker exec "$REDIS_CONTAINER_ID" redis-cli $REDIS_CONN_OPTS ping | grep -q 'PONG'; then
         break
@@ -56,7 +56,7 @@ if [ -z "$MYSQL_CONN_OPTS" ]; then
   MYSQL_CONN_OPTS='-h 127.0.0.1 -u root -ptestpw'
   MYSQL_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' mysql-sidecar 2>/dev/null)
   if [ -z "$MYSQL_CONTAINER_ID" ]; then
-    MYSQL_CONTAINER_ID=$(sudo docker run --rm -d --name mysql-sidecar -p 3306:3306 -e MYSQL_ROOT_PASSWORD=testpw mysql:8.4.11)
+    MYSQL_CONTAINER_ID=$(sudo docker run --rm -d --name mysql-sidecar -p 3306:3306 -e MYSQL_ROOT_PASSWORD=testpw mysql:8.4.13)
     for i in {1..10}; do
       if sudo docker exec "$MYSQL_CONTAINER_ID" mysqladmin -h localhost -u root -ptestpw ping 2>&1 | grep -q 'mysqld is alive'; then
         break
@@ -74,7 +74,7 @@ if [ -z "$POSTGRES_CONN_OPTS" ]; then
   POSTGRES_CONN_OPTS='postgresql://postgres:testpw@127.0.0.1/postgres'
   POSTGRES_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' postgres-sidecar 2>/dev/null)
   if [ -z "$POSTGRES_CONTAINER_ID" ]; then
-    POSTGRES_CONTAINER_ID=$(sudo docker run --rm -d --name postgres-sidecar -p 5432:5432 -e POSTGRES_PASSWORD=testpw postgres:17.11-alpine)
+    POSTGRES_CONTAINER_ID=$(sudo docker run --rm -d --name postgres-sidecar -p 5432:5432 -e POSTGRES_PASSWORD=testpw postgres:19.0-alpine)
     for i in {1..10}; do
       if sudo docker exec "$POSTGRES_CONTAINER_ID" pg_isready | grep -q 'accepting connections'; then
         break
@@ -90,7 +90,7 @@ fi
 log_i 'test community/fio'
 
 OUTPUT=$(./dist/"fio${_BIN_SUFFIX}" --version)
-assert_grep 'fio-3.41' "$OUTPUT"
+assert_grep 'fio-3.43' "$OUTPUT"
 
 OUTPUT=$(./dist/"fio${_BIN_SUFFIX}" --name=fio_test --filename=temp_test_fio.data \
   --size=10MB --bs=4k --direct=1 --rw=randrw --ioengine=libaio \
@@ -118,7 +118,7 @@ log_i 'test community/libqrencode success'
 log_i 'test community/redis'
 
 OUTPUT=$(./dist/"redis-cli${_BIN_SUFFIX}" --version)
-assert_grep 'redis-cli 8.8.0' "$OUTPUT"
+assert_grep 'redis-cli 8.8.1' "$OUTPUT"
 
 OUTPUT=$(./dist/"redis-cli${_BIN_SUFFIX}" $REDIS_CONN_OPTS set tkey tvalue)
 assert_grep 'OK' "$OUTPUT"
@@ -146,7 +146,7 @@ log_i 'test community/vim success'
 log_i 'test main/7zip'
 
 OUTPUT=$(./dist/"7z${_BIN_SUFFIX}" --help)
-assert_grep '7-Zip (z) 26.01' "$OUTPUT"
+assert_grep '7-Zip (z) 26.06' "$OUTPUT"
 
 echo 'test_7zip' >temp_test_7zip.txt
 OUTPUT=$(./dist/"7z${_BIN_SUFFIX}" a temp_test_7zip.7z temp_test_7zip.txt)
@@ -165,7 +165,7 @@ log_i 'test main/7zip success'
 log_i 'test main/curl'
 
 OUTPUT=$(./dist/"curl${_BIN_SUFFIX}" --version)
-assert_grep 'curl 8.22.0' "$OUTPUT"
+assert_grep 'curl 8.23.0' "$OUTPUT"
 
 one_time_httpd
 OUTPUT=$(./dist/"curl${_BIN_SUFFIX}" --silent "http://127.0.0.1:$TEMP_HTTP_PORT")
@@ -188,7 +188,7 @@ log_i 'test main/htop success'
 log_i 'test main/iperf3'
 
 OUTPUT=$(./dist/"iperf3${_BIN_SUFFIX}" --version)
-assert_grep 'iperf 3.20' "$OUTPUT"
+assert_grep 'iperf 3.22.1' "$OUTPUT"
 
 ./dist/"iperf3${_BIN_SUFFIX}" --server --port $TEMP_IPERF3_PORT --daemon --one-off
 sleep 0.5
@@ -201,18 +201,29 @@ log_i 'test main/iperf3 success'
 log_i 'test main/iproute2'
 
 OUTPUT=$(./dist/"ss${_BIN_SUFFIX}" --version)
-assert_grep 'ss utility, iproute2-7.0.0' "$OUTPUT"
+assert_grep 'ss utility, iproute2-7.3.0' "$OUTPUT"
 
 OUTPUT=$(./dist/"ss${_BIN_SUFFIX}" --tcp --listening --numeric --processes)
 assert_grep 'Local Address:Port' "$OUTPUT"
 
 log_i 'test main/iproute2 success'
 
+########## test main/jq ##########
+log_i 'test main/jq'
+
+OUTPUT=$(./dist/"jq${_BIN_SUFFIX}" --version)
+assert_grep 'jq-1.8.2' "$OUTPUT"
+
+OUTPUT=$(echo '{"key":"value"}' | ./dist/"jq${_BIN_SUFFIX}" -r '.key')
+assert_grep 'value' "$OUTPUT"
+
+log_i 'test main/jq success'
+
 ########## test main/lsof ##########
 log_i 'test main/lsof'
 
 OUTPUT=$(./dist/"lsof${_BIN_SUFFIX}" -v 2>&1)
-assert_grep 'revision: 4.99.6' "$OUTPUT"
+assert_grep 'revision: 4.99.7' "$OUTPUT"
 
 OUTPUT=$(./dist/"lsof${_BIN_SUFFIX}" -p "$$")
 assert_grep 'test.sh' "$OUTPUT"
@@ -223,9 +234,9 @@ log_i 'test main/lsof success'
 log_i 'test main/mariadb'
 
 OUTPUT=$(./dist/"mariadb${_BIN_SUFFIX}" --version)
-assert_grep 'from 11.8.8-MariaDB' "$OUTPUT"
+assert_grep 'from 11.8.10-MariaDB' "$OUTPUT"
 OUTPUT=$(./dist/"mariadb-dump${_BIN_SUFFIX}" --version)
-assert_grep 'from 11.8.8-MariaDB' "$OUTPUT"
+assert_grep 'from 11.8.10-MariaDB' "$OUTPUT"
 
 OUTPUT=$(./dist/"mariadb${_BIN_SUFFIX}" $MYSQL_CONN_OPTS --disable-ssl-verify-server-cert -e 'select User from mysql.user')
 assert_grep 'mysql.infoschema' "$OUTPUT"
@@ -241,7 +252,7 @@ log_i 'test main/mariadb success'
 log_i 'test main/nano'
 
 OUTPUT=$(./dist/"nano${_BIN_SUFFIX}" --version)
-assert_grep 'GNU nano, version 9.2' "$OUTPUT"
+assert_grep 'GNU nano, version 9.3' "$OUTPUT"
 
 echo -e 'Press Ctrl+K then Ctrl+X.\nthis line will be deleted\nthis line will be kept' >temp_test_nano.txt
 ./dist/"nano${_BIN_SUFFIX}" --ignorercfiles --saveonexit +2 temp_test_nano.txt
@@ -268,10 +279,17 @@ log_i 'test main/netcat-openbsd success'
 log_i 'test main/nmap'
 
 OUTPUT=$(./dist/"nmap${_BIN_SUFFIX}" -V)
-assert_grep 'Nmap version 7.99' "$OUTPUT"
+assert_grep 'Nmap version 7.992' "$OUTPUT"
 
 OUTPUT=$(./dist/"nmap${_BIN_SUFFIX}" 127.0.0.1)
 assert_grep 'Nmap done: 1 IP address (1 host up) scanned' "$OUTPUT"
+
+OUTPUT=$(./dist/"nping${_BIN_SUFFIX}" --version 2>&1)
+assert_grep 'Nping version 7.992' "$OUTPUT"
+
+one_time_httpd
+OUTPUT=$(./dist/"nping${_BIN_SUFFIX}" --tcp-connect -c 1 -p $TEMP_HTTP_PORT 127.0.0.1 2>&1)
+assert_grep 'Nping done: 1 IP address pinged' "$OUTPUT"
 
 log_i 'test main/nmap success'
 
@@ -288,26 +306,26 @@ assert_grep 'pigz_test_decompress' "$OUTPUT"
 
 log_i 'test main/pigz success'
 
-########## test main/postgresql17 ##########
-log_i 'test main/postgresql17'
+########## test main/postgresql19 ##########
+log_i 'test main/postgresql19'
 
 OUTPUT=$(./dist/"psql${_BIN_SUFFIX}" --version)
-assert_grep 'psql (PostgreSQL) 17.11' "$OUTPUT"
+assert_grep 'psql (PostgreSQL) 19.0' "$OUTPUT"
 OUTPUT=$(./dist/"pg_dump${_BIN_SUFFIX}" --version)
-assert_grep 'pg_dump (PostgreSQL) 17.11' "$OUTPUT"
+assert_grep 'pg_dump (PostgreSQL) 19.0' "$OUTPUT"
 
 OUTPUT=$(./dist/"psql${_BIN_SUFFIX}" $POSTGRES_CONN_OPTS -c "select table_name from information_schema.tables where table_schema='information_schema'")
 assert_grep 'information_schema_catalog_name' "$OUTPUT"
 OUTPUT=$(./dist/"pg_dump${_BIN_SUFFIX}" $POSTGRES_CONN_OPTS)
 assert_grep 'PostgreSQL database dump complete' "$OUTPUT"
 
-log_i 'test main/postgresql17 success'
+log_i 'test main/postgresql19 success'
 
 ########## test main/procps-ng ##########
 log_i 'test main/procps-ng'
 
 OUTPUT=$(./dist/"ps${_BIN_SUFFIX}" --version)
-assert_grep 'procps-ng 4.0.6' "$OUTPUT"
+assert_grep 'procps-ng 4.0.7' "$OUTPUT"
 
 OUTPUT=$(./dist/"ps${_BIN_SUFFIX}" aux)
 assert_grep 'test.sh' "$OUTPUT"
@@ -318,7 +336,7 @@ log_i 'test main/procps-ng success'
 log_i 'test main/rsync'
 
 OUTPUT=$(./dist/"rsync${_BIN_SUFFIX}" --version)
-assert_grep 'version 3.5.0' "$OUTPUT"
+assert_grep 'version 3.5.2' "$OUTPUT"
 
 echo 'rsync_test' >temp_test_rsync_from.txt
 OUTPUT=$(./dist/"rsync${_BIN_SUFFIX}" -avz temp_test_rsync_from.txt temp_test_rsync_to.txt)
@@ -342,11 +360,22 @@ assert_grep 'one_time_httpd' "$OUTPUT"
 
 log_i 'test main/socat success'
 
+########## test main/sqlite ##########
+log_i 'test main/sqlite'
+
+OUTPUT=$(./dist/"sqlite3${_BIN_SUFFIX}" --version)
+assert_grep '3.54.1' "$OUTPUT"
+
+OUTPUT=$(./dist/"sqlite3${_BIN_SUFFIX}" :memory: 'select 1+1;')
+assert_grep '2' "$OUTPUT"
+
+log_i 'test main/sqlite success'
+
 ########## test main/strace ##########
 log_i 'test main/strace'
 
 OUTPUT=$(./dist/"strace${_BIN_SUFFIX}" --version)
-assert_grep 'strace -- version 6.19' "$OUTPUT"
+assert_grep 'strace -- version 7.2' "$OUTPUT"
 
 OUTPUT=$(./dist/"strace${_BIN_SUFFIX}" -o temp_test_strace.txt cat /dev/null)
 OUTPUT=$(cat temp_test_strace.txt)
@@ -361,7 +390,7 @@ log_i 'test main/strace success'
 log_i 'test main/tcpdump'
 
 OUTPUT=$(./dist/"tcpdump${_BIN_SUFFIX}" --version)
-assert_grep 'version 4.99.6' "$OUTPUT"
+assert_grep 'version 4.99.7' "$OUTPUT"
 
 one_time_httpd
 sudo ./dist/"tcpdump${_BIN_SUFFIX}" --interface lo -A -n -c 4 "tcp src port $TEMP_HTTP_PORT" 2>/dev/null 1>temp_test_tcpdump.data &

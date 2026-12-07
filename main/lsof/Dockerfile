@@ -1,10 +1,10 @@
 # syntax=docker.io/docker/dockerfile:1.25
 # https://docs.docker.com/build/dockerfile/frontend/
 
-ARG ALPINE_VERSION=3.24
+ARG ALPINE_VERSION=3.25
 ARG PACKAGE_PATH=main/lsof
 ARG PACKAGE_NAME=lsof
-ARG PACKAGE_VERSION=4.99.6
+ARG PACKAGE_VERSION=4.99.7
 
 FROM docker.io/library/alpine:${ALPINE_VERSION} AS build
 
@@ -53,6 +53,9 @@ COPY --from=build /usr/local/bin/lsof /
 ENTRYPOINT ["/lsof"]
 
 ########## CHANGES ##########
+# 20261208:
+#   * Upgrade lsof to 4.99.7
+#   * Upgrade alpine image to 3.25
 # 20260901:
 #   * Upgrade lsof to 4.99.6
 #   * Upgrade alpine image to 3.24
