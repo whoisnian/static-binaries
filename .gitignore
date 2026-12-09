@@ -8,3 +8,7 @@
 
 # Ignore build results
 dist/
+
+# Ignore local VM test artifacts
+test-work/
+test-results/
