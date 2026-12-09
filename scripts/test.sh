@@ -8,14 +8,15 @@
 #########################################################################
 
 ########## environment variables ##########
-ENABLE_DEBUG=0
-_BIN_SUFFIX='_v20260901.1_linux_amd64'
-REDIS_CONN_OPTS=''    # '-u redis://testpw@127.0.0.1:6379'
-MYSQL_CONN_OPTS=''    # '-h 127.0.0.1 -u root -ptestpw'
-POSTGRES_CONN_OPTS='' # 'postgresql://postgres:testpw@127.0.0.1/postgres'
-TEMP_HTTP_PORT=18080
-TEMP_IPERF3_PORT=$(($TEMP_HTTP_PORT + 1))
-TEMP_SOCAT_PORT=$(($TEMP_HTTP_PORT + 2))
+ENABLE_DEBUG=${ENABLE_DEBUG:-0}
+_BIN_SUFFIX=${_BIN_SUFFIX:-_v20261208.0_linux_amd64}
+REDIS_CONN_OPTS=${REDIS_CONN_OPTS:-}        # '-u redis://testpw@127.0.0.1:6379'
+MYSQL_CONN_OPTS=${MYSQL_CONN_OPTS:-}        # '-h 127.0.0.1 -u root -ptestpw'
+POSTGRES_CONN_OPTS=${POSTGRES_CONN_OPTS:-}  # 'postgresql://postgres:testpw@127.0.0.1/postgres'
+SUDO_CMD=${SUDO_CMD:-sudo}
+TEMP_HTTP_PORT=${TEMP_HTTP_PORT:-18080}
+TEMP_IPERF3_PORT=$((${TEMP_HTTP_PORT} + 1))
+TEMP_SOCAT_PORT=$((${TEMP_HTTP_PORT} + 2))
 
 ########## common functions ##########
 function log_i() { echo -e "$(date +'%Y%m%d %H:%M:%S') \033[32m[I] $1\033[0m"; }
@@ -36,11 +37,11 @@ START_REDIS_DOCKER=0
 if [ -z "$REDIS_CONN_OPTS" ]; then
   START_REDIS_DOCKER=1
   REDIS_CONN_OPTS='-u redis://testpw@127.0.0.1:6379'
-  REDIS_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' redis-sidecar 2>/dev/null)
+  REDIS_CONTAINER_ID=$($SUDO_CMD docker inspect -f '{{.ID}}' redis-sidecar 2>/dev/null)
   if [ -z "$REDIS_CONTAINER_ID" ]; then
-    REDIS_CONTAINER_ID=$(sudo docker run --rm -d --name redis-sidecar -p 6379:6379 redis:8.8.5-alpine --requirepass testpw)
+    REDIS_CONTAINER_ID=$($SUDO_CMD docker run --rm -d --name redis-sidecar -p 6379:6379 redis:8.8.5-alpine --requirepass testpw)
     for i in {1..10}; do
-      if sudo docker exec "$REDIS_CONTAINER_ID" redis-cli $REDIS_CONN_OPTS ping | grep -q 'PONG'; then
+      if $SUDO_CMD docker exec "$REDIS_CONTAINER_ID" redis-cli $REDIS_CONN_OPTS ping | grep -q 'PONG'; then
         break
       fi
       log_w "redis container not started, retry $i"
@@ -54,11 +55,11 @@ START_MYSQL_DOCKER=0
 if [ -z "$MYSQL_CONN_OPTS" ]; then
   START_MYSQL_DOCKER=1
   MYSQL_CONN_OPTS='-h 127.0.0.1 -u root -ptestpw'
-  MYSQL_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' mysql-sidecar 2>/dev/null)
+  MYSQL_CONTAINER_ID=$($SUDO_CMD docker inspect -f '{{.ID}}' mysql-sidecar 2>/dev/null)
   if [ -z "$MYSQL_CONTAINER_ID" ]; then
-    MYSQL_CONTAINER_ID=$(sudo docker run --rm -d --name mysql-sidecar -p 3306:3306 -e MYSQL_ROOT_PASSWORD=testpw mysql:8.4.13)
+    MYSQL_CONTAINER_ID=$($SUDO_CMD docker run --rm -d --name mysql-sidecar -p 3306:3306 -e MYSQL_ROOT_PASSWORD=testpw mysql:8.4.13)
     for i in {1..10}; do
-      if sudo docker exec "$MYSQL_CONTAINER_ID" mysqladmin -h localhost -u root -ptestpw ping 2>&1 | grep -q 'mysqld is alive'; then
+      if $SUDO_CMD docker exec "$MYSQL_CONTAINER_ID" mysqladmin -h localhost -u root -ptestpw ping 2>&1 | grep -q 'mysqld is alive'; then
         break
       fi
       log_w "mysql container not started, retry $i"
@@ -72,11 +73,11 @@ START_POSTGRES_DOCKER=0
 if [ -z "$POSTGRES_CONN_OPTS" ]; then
   START_POSTGRES_DOCKER=1
   POSTGRES_CONN_OPTS='postgresql://postgres:testpw@127.0.0.1/postgres'
-  POSTGRES_CONTAINER_ID=$(sudo docker inspect -f '{{.ID}}' postgres-sidecar 2>/dev/null)
+  POSTGRES_CONTAINER_ID=$($SUDO_CMD docker inspect -f '{{.ID}}' postgres-sidecar 2>/dev/null)
   if [ -z "$POSTGRES_CONTAINER_ID" ]; then
-    POSTGRES_CONTAINER_ID=$(sudo docker run --rm -d --name postgres-sidecar -p 5432:5432 -e POSTGRES_PASSWORD=testpw postgres:19.0-alpine)
+    POSTGRES_CONTAINER_ID=$($SUDO_CMD docker run --rm -d --name postgres-sidecar -p 5432:5432 -e POSTGRES_PASSWORD=testpw postgres:19.0-alpine)
     for i in {1..10}; do
-      if sudo docker exec "$POSTGRES_CONTAINER_ID" pg_isready | grep -q 'accepting connections'; then
+      if $SUDO_CMD docker exec "$POSTGRES_CONTAINER_ID" pg_isready | grep -q 'accepting connections'; then
         break
       fi
       log_w "postgres container not started, retry $i"
@@ -254,12 +255,16 @@ log_i 'test main/nano'
 OUTPUT=$(./dist/"nano${_BIN_SUFFIX}" --version)
 assert_grep 'GNU nano, version 9.3' "$OUTPUT"
 
-echo -e 'Press Ctrl+K then Ctrl+X.\nthis line will be deleted\nthis line will be kept' >temp_test_nano.txt
-./dist/"nano${_BIN_SUFFIX}" --ignorercfiles --saveonexit +2 temp_test_nano.txt
-assert_grep 'will be kept' "$(cat temp_test_nano.txt)"
-if grep -q 'will be deleted' temp_test_nano.txt; then log_f 'nano failed to delete second line'; fi
+if command -v script >/dev/null 2>&1; then
+  echo -e 'Press Ctrl+K then Ctrl+X.\nthis line will be deleted\nthis line will be kept' >temp_test_nano.txt
+  (sleep 2; printf '\x0b'; sleep 0.5; printf '\x18') | script -q -c "./dist/nano${_BIN_SUFFIX} --ignorercfiles --saveonexit +2 temp_test_nano.txt" /dev/null >/dev/null 2>&1
+  assert_grep 'will be kept' "$(cat temp_test_nano.txt)"
+  if grep -q 'will be deleted' temp_test_nano.txt; then log_f 'nano failed to delete second line'; fi
+  rm -f temp_test_nano.txt
+else
+  log_w 'script not found, skip nano edit test'
+fi
 
-rm -f temp_test_nano.txt
 log_i 'test main/nano success'
 
 ########## test main/netcat-openbsd ##########
@@ -393,7 +398,7 @@ OUTPUT=$(./dist/"tcpdump${_BIN_SUFFIX}" --version)
 assert_grep 'version 4.99.7' "$OUTPUT"
 
 one_time_httpd
-sudo ./dist/"tcpdump${_BIN_SUFFIX}" --interface lo -A -n -c 4 "tcp src port $TEMP_HTTP_PORT" 2>/dev/null 1>temp_test_tcpdump.data &
+$SUDO_CMD ./dist/"tcpdump${_BIN_SUFFIX}" --interface lo -A -n -c 4 "tcp src port $TEMP_HTTP_PORT" 2>/dev/null 1>temp_test_tcpdump.data &
 sleep 1
 OUTPUT=$(./dist/"curl${_BIN_SUFFIX}" --silent "http://127.0.0.1:$TEMP_HTTP_PORT")
 sleep 1
@@ -452,8 +457,8 @@ assert_grep 'Dump completed on' "$OUTPUT"
 log_i 'test custom/mysql84 success'
 
 ########## ########## ##########
-[ $START_REDIS_DOCKER -eq 1 ] && sudo docker stop "$REDIS_CONTAINER_ID" >/dev/null
-[ $START_MYSQL_DOCKER -eq 1 ] && sudo docker stop "$MYSQL_CONTAINER_ID" >/dev/null
-[ $START_POSTGRES_DOCKER -eq 1 ] && sudo docker stop "$POSTGRES_CONTAINER_ID" >/dev/null
+[ $START_REDIS_DOCKER -eq 1 ] && $SUDO_CMD docker stop "$REDIS_CONTAINER_ID" >/dev/null
+[ $START_MYSQL_DOCKER -eq 1 ] && $SUDO_CMD docker stop "$MYSQL_CONTAINER_ID" >/dev/null
+[ $START_POSTGRES_DOCKER -eq 1 ] && $SUDO_CMD docker stop "$POSTGRES_CONTAINER_ID" >/dev/null
 
 log_i 'all tests success'
